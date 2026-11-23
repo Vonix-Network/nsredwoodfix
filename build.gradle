@@ -1,0 +1,144 @@
+plugins {
+    id 'java'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+
+version = "${minecraft_version}-${mod_version}"
+group = mod_group_id
+
+base {
+    archivesName = mod_id
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+def nsJar = file(project.findProperty('ns_jar'))
+if (!nsJar.isFile()) {
+    throw new GradleException("Pinned Nature's Spirit jar is missing: ${nsJar}")
+}
+
+neoForge {
+    version = project.neo_version
+
+    validateAccessTransformers = true
+
+    runs {
+        server {
+            server()
+            programArgument '--nogui'
+            gameDirectory = project.file('run-server')
+            if (project.hasProperty('selftest')) {
+                jvmArgument "-Dnsredwoodfix.selftest=${project.property('selftest')}"
+            }
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+dependencies {
+    // Compile-time target for the mixin annotation processor. Never bundled.
+    compileOnly files(nsJar)
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+}
+
+tasks.register('verifyNaturesSpiritPin') {
+    doLast {
+        if (nsJar.name != "natures_spirit-2.3.2-1.21.1.jar") {
+            throw new GradleException("Refusing to build against an unrecognised Nature's Spirit jar: ${nsJar.name}")
+        }
+        def digest = java.security.MessageDigest.getInstance('SHA-256')
+        nsJar.withInputStream { input ->
+            byte[] buffer = new byte[65536]
+            int read
+            while ((read = input.read(buffer)) != -1) {
+                digest.update(buffer, 0, read)
+            }
+        }
+        def hash = digest.digest().collect { String.format('%02x', it) }.join()
+        if (hash != 'ec2b901b6707f2d0c56341135855302b74ccf5b095804fbcd17f7e42d24b7de7') {
+            throw new GradleException("Nature's Spirit pin hash mismatch: ${hash}")
+        }
+        logger.lifecycle("Nature's Spirit pin OK: ${nsJar} (${nsJar.length()} bytes, sha256 ${hash})")
+    }
+}
+
+tasks.named('compileJava') {
+    dependsOn 'verifyNaturesSpiritPin'
+}
+
+// Mixin enforces package ownership at class-load time: a class outside a declared mixin package
+// must never reference one inside it. That failure only appears at runtime, so gate it here.
+tasks.register('verifyMixinPackageOwnership') {
+    def mixinPkg = 'network/vonix/nsredwoodfix/mixin'
+    def classesDir = layout.buildDirectory.dir('classes/java/main')
+    dependsOn 'compileJava'
+    doLast {
+        def root = classesDir.get().asFile
+        if (!root.exists()) {
+            throw new GradleException('Compiled classes are missing; cannot verify mixin package ownership')
+        }
+        def offenders = []
+        fileTree(root).matching { include '**/*.class' }.each { classFile ->
+            def relative = root.toPath().relativize(classFile.toPath()).toString().replace('\\', '/')
+            if (relative.startsWith(mixinPkg + '/')) {
+                return
+            }
+            def bytes = classFile.bytes
+            def text = new String(bytes, 'ISO-8859-1')
+            if (text.contains(mixinPkg)) {
+                offenders << relative
+            }
+        }
+        if (!offenders.isEmpty()) {
+            throw new GradleException("Classes outside the mixin package reference it: ${offenders}")
+        }
+        logger.lifecycle('Mixin package ownership OK: no non-mixin class references ' + mixinPkg)
+    }
+}
+
+tasks.named('check') {
+    dependsOn 'verifyMixinPackageOwnership'
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    var replaceProperties = [
+            minecraft_version    : minecraft_version,
+            neo_version          : neo_version,
+            neo_version_range    : neo_version_range,
+            loader_version_range : loader_version_range,
+            natures_spirit_version: natures_spirit_version,
+            mod_id               : mod_id,
+            mod_name             : mod_name,
+            mod_license          : mod_license,
+            mod_version          : mod_version,
+            mod_authors          : mod_authors,
+            mod_description      : mod_description,
+    ]
+    inputs.properties replaceProperties
+    filesMatching(['META-INF/neoforge.mods.toml', 'pack.mcmeta']) {
+        expand replaceProperties + [project: project]
+    }
+}
+
+tasks.named('jar', Jar).configure {
+    manifest {
+        attributes([
+                'Specification-Title'   : mod_id,
+                'Specification-Vendor'  : mod_authors,
+                'Specification-Version' : '1',
+                'Implementation-Title'  : project.name,
+                'Implementation-Version': project.jar.archiveVersion,
+                'Implementation-Vendor' : mod_authors,
+                'MixinConfigs'          : "${mod_id}.mixins.json",
+        ])
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}

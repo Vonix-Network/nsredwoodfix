@@ -1,0 +1,47 @@
+modLoader = "javafml"
+loaderVersion = "${loader_version_range}"
+license = "${mod_license}"
+
+[[mods]]
+modId = "${mod_id}"
+version = "${mod_version}"
+displayName = "${mod_name}"
+authors = "${mod_authors}"
+description = '''Server-safe guard for a Nature's Spirit 2.3.x world-generation crash.
+
+Vanilla TreeFeature accepts a tree when either its log list or its leaf list is non-empty. Nature's
+Spirit's RedwoodBranchTreeDecorator then calls leaves().get(0) without checking that the leaf list
+has an entry. When a redwood's trunk places but every foliage position is obstructed, feature
+placement throws IndexOutOfBoundsException and the server dies.
+
+This companion cancels only the branch-decoration step for that tree. The trunk and any foliage
+that did place are untouched; redwoods in their normal biomes keep their branches. It patches no
+other decorator, block, biome, or tree shape.
+
+This is a server-side compatibility patch. It is inert when Nature's Spirit is absent or outside
+the inspected 2.3.x line.'''
+displayTest = "IGNORE_ALL_VERSION"
+
+[[mixins]]
+config = "${mod_id}.mixins.json"
+
+[[dependencies.nsredwoodfix]]
+modId = "neoforge"
+type = "required"
+versionRange = "${neo_version_range}"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.nsredwoodfix]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1,1.21.2)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.nsredwoodfix]]
+modId = "natures_spirit"
+type = "optional"
+versionRange = "[2.3.0,2.4.0)"
+ordering = "AFTER"
+side = "BOTH"

@@ -1,0 +1,13 @@
+{
+  "required": false,
+  "minVersion": "0.8.5",
+  "package": "network.vonix.nsredwoodfix.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "plugin": "network.vonix.nsredwoodfix.mixin.NSRedwoodFixMixinPlugin",
+  "mixins": [
+    "RedwoodBranchTreeDecoratorMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}
