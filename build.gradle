@@ -12,9 +12,29 @@ base {
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
-def nsJar = file(project.findProperty('ns_jar'))
-if (!nsJar.isFile()) {
-    throw new GradleException("Pinned Nature's Spirit jar is missing: ${nsJar}")
+// Pinned host jar: Nature's Spirit 2.3.2, the exact file the fix was built and verified against.
+// Local override first (gradle.properties `ns_jar`, e.g. a server-pack copy); otherwise the jar is
+// downloaded from Modrinth into build/host-mods and SHA-256-verified, so clean checkouts (CI included)
+// can build without a local server pack. The host jar is compileOnly only — never bundled.
+def hostJarName = 'natures_spirit-2.3.2-1.21.1.jar'
+def hostJarUrl = 'https://cdn.modrinth.com/data/WBvnqHfV/versions/EQReaqUo/natures_spirit-2.3.2-1.21.1.jar'
+def hostJarSha256 = 'ec2b901b6707f2d0c56341135855302b74ccf5b095804fbcd17f7e42d24b7de7'
+def hostJarDownload = layout.buildDirectory.file("host-mods/${hostJarName}").get().asFile
+def overrideJar = project.findProperty('ns_jar') ? file(project.findProperty('ns_jar')) : null
+def nsJar = (overrideJar != null && overrideJar.isFile()) ? overrideJar : hostJarDownload
+
+tasks.register('downloadHostJar') {
+    onlyIf { !(overrideJar != null && overrideJar.isFile()) }
+    outputs.file(hostJarDownload)
+    doLast {
+        hostJarDownload.parentFile.mkdirs()
+        if (!hostJarDownload.isFile()) {
+            logger.lifecycle("Downloading pinned host jar: ${hostJarUrl}")
+            new URL(hostJarUrl).withInputStream { input ->
+                hostJarDownload.withOutputStream { output -> output << input }
+            }
+        }
+    }
 }
 
 neoForge {
@@ -47,7 +67,11 @@ dependencies {
 }
 
 tasks.register('verifyNaturesSpiritPin') {
+    dependsOn 'downloadHostJar'
     doLast {
+        if (!nsJar.isFile()) {
+            throw new GradleException("Pinned Nature's Spirit jar is missing: ${nsJar}")
+        }
         if (nsJar.name != "natures_spirit-2.3.2-1.21.1.jar") {
             throw new GradleException("Refusing to build against an unrecognised Nature's Spirit jar: ${nsJar.name}")
         }
