@@ -72,6 +72,9 @@ a reference at class-load time (runtime-only failure).
 
 ## Build
 
+Point `ns_jar` in `gradle.properties` at your inspected copy of `natures_spirit-2.3.2-1.21.1.jar`
+(the build pins its SHA-256, so a different build is refused, not silently accepted):
+
 ```bash
 export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
 export PATH="$JAVA_HOME/bin:$PATH"
@@ -97,9 +100,8 @@ Spirit build present, nothing is patched` and no class is transformed.
 
 ## Verification evidence
 
-Deterministic decorator-level probe (`/home/vibegonex/DEV/natures-spirit-redwood-probe`, a separate
-mod that contains no fix) constructs the real `TreeDecorator.Context` twice and calls the real
-decorator:
+Deterministic decorator-level probe (a separate throwaway `nsredwoodprobe` mod that contains no
+fix) constructs the real `TreeDecorator.Context` twice and calls the real decorator:
 
 | Run | `EMPTY_LEAVES` | `NORMAL_BRANCH_BLOCKS` |
 |---|---|---|
